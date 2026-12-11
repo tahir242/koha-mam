@@ -84,12 +84,18 @@ fi
 
 # --- MAM plugin -------------------------------------------------------------------------------------
 PLUGIN_DIR=/var/lib/koha/$INSTANCE/plugins
-if [ ! -f "$PLUGIN_DIR/Koha/Plugin/Com/Library/MediaManager.pm" ] || [ "$fresh" = "1" ]; then
+# Installed on first boot, and again whenever the image carries a different .kpz (a rebuild after a
+# new release), so an existing demo is upgraded; the plugin's own upgrade step migrates its tables.
+KPZ_STAMP="$PLUGIN_DIR/.mam-plugin-kpz.sha256"
+kpz_sum=$(sha256sum /opt/mam-plugin/plugin.kpz | cut -d' ' -f1)
+if [ ! -f "$PLUGIN_DIR/Koha/Plugin/Com/Library/MediaManager.pm" ] || [ "$fresh" = "1" ] \
+    || [ "$(cat "$KPZ_STAMP" 2>/dev/null)" != "$kpz_sum" ]; then
     log "Installing the MAM plugin..."
     mkdir -p "$PLUGIN_DIR"
     unzip -oq /opt/mam-plugin/plugin.kpz -d "$PLUGIN_DIR"
     chown -R "$INSTANCE-koha:" "$PLUGIN_DIR"
     koha-shell "$INSTANCE" -c "perl /usr/share/koha/bin/devel/install_plugins.pl" >/dev/null
+    echo "$kpz_sum" > "$KPZ_STAMP"
 fi
 run_setup "$SETUP/link_mam.pl"
 

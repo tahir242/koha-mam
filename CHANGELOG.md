@@ -9,6 +9,11 @@ Companion Koha plugin: [koha-media-manager](https://github.com/tahir242/koha-med
 
 ## [Unreleased]
 
+### Fixed
+
+- Demo: rebuilding an existing demo after a new plugin release now installs that release. Before, the
+  plugin was installed only on first boot, so a rebuilt demo kept running the old plugin.
+
 ## [1.2.0] - 2026-12-11
 
 First stable release. Needs the Koha plugin 1.2.0 for Koha session checks.
