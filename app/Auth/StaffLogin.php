@@ -54,6 +54,9 @@ class StaffLogin
         $request->session()->put('dam.sso_token_id', substr($assertion->tokenId, 0, 16));
         // Koha capabilities cap the MAM role for this session (see EnsureStaffSession).
         $request->session()->put('dam.koha_capabilities', $assertion->kohaCapabilities);
+        // Plugin 1.2+: EnsureStaffSession asks Koha whether this session is still open.
+        $request->session()->put('dam.koha_session_ref', $assertion->sessionRef);
+        $request->session()->put('dam.koha_checked_at', now()->getTimestamp());
         $user->setKohaCapabilities($assertion->kohaCapabilities);
 
         activity('auth')->causedBy($user)->performedOn($user)->event('sso_login')

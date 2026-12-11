@@ -25,5 +25,7 @@ final class SsoAssertion
         public readonly ?array $kohaCapabilities = null,
         /** Koha item of the record (plugin 2.5+ item-level "Attach Media"); null for the record itself. */
         public readonly ?int $itemId = null,
+        // Plugin 1.2+: reference for asking Koha whether this staff session is still open.
+        public readonly ?string $sessionRef = null,
     ) {}
 }

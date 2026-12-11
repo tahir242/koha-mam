@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Delivery\MediaAccess;
 use App\Delivery\ViewCounter;
+use App\Enums\AccessLevel;
 use App\Enums\FileRole;
 use App\Enums\MediaType;
 use App\Models\DigitalAsset;
@@ -11,6 +12,7 @@ use App\Settings\Settings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -27,11 +29,22 @@ class PublicViewerController extends Controller
         private readonly ViewCounter $views,
     ) {}
 
-    public function show(Request $request, string $uuid): View
+    public function show(Request $request, string $uuid): View|Response
     {
         abort_unless(Str::isUuid($uuid), 404);
 
         $asset = DigitalAsset::with(['currentVersion.files'])->where('uuid', $uuid)->first();
+
+        // A published staff-only resource is linked from the catalogue: tell visitors why they
+        // cannot open it rather than showing a bare "not found".
+        if ($asset && ! $asset->trashed() && $asset->isPublished() && $asset->access_level === AccessLevel::Restricted
+            && ! $this->access->canViewAsset($asset, $request->user())) {
+            return response()->view('viewer.restricted', [
+                'title' => $asset->title,
+                'note' => config('dam.publishing.marc.restricted_note'),
+                'opacUrl' => config('dam.koha.opac_url') ? config('dam.koha.opac_url').'/cgi-bin/koha/opac-detail.pl?biblionumber='.$asset->biblio_id : null,
+            ], 403);
+        }
 
         abort_unless($asset && $this->access->canViewAsset($asset, $request->user()) && $asset->currentVersion?->is_viewable, 404);
 

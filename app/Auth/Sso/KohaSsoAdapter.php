@@ -26,6 +26,14 @@ interface KohaSsoAdapter
      */
     public function authenticate(Request $request): SsoAssertion;
 
+    /**
+     * Ask Koha whether the staff session behind a sign-in (the assertion's
+     * sessionRef) is still open, and what that person may do now.
+     *
+     * @throws SsoException when Koha cannot answer
+     */
+    public function sessionStatus(string $sessionRef): KohaSessionStatus;
+
     /** Human-readable protocol description for diagnostics. */
     public function describe(): array;
 }

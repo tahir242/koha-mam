@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Assets\UploadIntake;
 use App\Assets\UploadRejectedException;
 use App\Enums\Capability;
+use App\Koha\BiblioRepository;
 use App\Koha\Exceptions\KohaException;
 use App\Koha\Exceptions\KohaRecordNotFoundException;
 use App\Koha\ItemRepository;
@@ -24,7 +25,7 @@ use Pion\Laravel\ChunkUpload\Receiver\FileReceiver;
  */
 class UploadController extends Controller
 {
-    public function store(Request $request, UploadIntake $intake, ItemRepository $items): JsonResponse
+    public function store(Request $request, UploadIntake $intake, BiblioRepository $biblios, ItemRepository $items): JsonResponse
     {
         $validated = $request->validate([
             'biblio_id' => ['required', 'integer', 'min:1'],
@@ -52,7 +53,16 @@ class UploadController extends Controller
         } else {
             Gate::authorize(Capability::Upload->value);
 
-            if ($itemId !== null) {
+            if ($itemId === null) {
+                try {
+                    // Cached after the first chunk; Koha is asked again only when the cache expires.
+                    $biblios->find($biblioId);
+                } catch (KohaRecordNotFoundException) {
+                    return response()->json(['message' => "Koha record #{$biblioId} was not found. Check the record and try again."], 422);
+                } catch (KohaException) {
+                    return response()->json(['message' => 'Koha is unreachable, so the record could not be checked. Try again shortly.'], 503);
+                }
+            } else {
                 try {
                     // Cached after the first chunk; Koha is asked again only when the cache expires.
                     $items->find($itemId, $biblioId);

@@ -7,10 +7,10 @@ images, audio and video — with one click from Koha and no second password.**
 [![Release](https://img.shields.io/github/v/release/tahir242/koha-mam?include_prereleases&label=release)](https://github.com/tahir242/koha-mam/releases)
 ![Laravel](https://img.shields.io/badge/Laravel-13-ff2d20)
 ![PHP](https://img.shields.io/badge/PHP-8.3%2B-777bb4)
-![Status](https://img.shields.io/badge/status-beta-orange)
+![Status](https://img.shields.io/badge/status-stable-brightgreen)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**Version 1.1.2 (beta)** · Koha 26.05 (minimum 22.11) · Author: Tahir Ali Channa
+**Version 1.2.0** · Koha 26.05 (minimum 22.11) · Author: Tahir Ali Channa
 
 > **Two parts, one product.** This repository is the **MAM application**. It works together with the Koha plugin
 > **[koha-media-manager](https://github.com/tahir242/koha-media-manager)**, which adds the *Attach Media* button to
@@ -46,7 +46,7 @@ images, audio and video — with one click from Koha and no second password.**
  Koha (plugin)                       MAM                                              Koha catalogue / OPAC
  Attach Media ── signed in ──►  Upload ─► Scan ─► Prepare for viewing ─► Approve ─►  856 (record) · 952$u (item)
                                                                                       │
- Patrons and staff ◄──────────── Secure viewer (/view/…) with view statistics ◄────────┘
+ Patrons and staff ◄──────────── Online viewer (/view/…) with view statistics ◄────────┘
 ```
 
 ## Screenshots
@@ -54,7 +54,7 @@ images, audio and video — with one click from Koha and no second password.**
 | **Record workspace**: upload, processing status | **Review**: preview, approve and publish |
 |---|---|
 | ![The MAM workspace of a Koha record with an uploaded document ready for review](docs/images/mam-record-workspace.png) | ![A document pending approval, with its preview and the Approve & publish button](docs/images/mam-review.jpg) |
-| **Secure viewer** for patrons: search, zoom, watermark | **Overview**: uploads, publications, processing |
+| **Online viewer** for patrons: search, zoom, watermark | **Overview**: uploads, publications, processing |
 | ![The public viewer showing a scanned book page with a watermark](docs/images/public-viewer.jpg) | ![The MAM dashboard with media, publication and processing totals](docs/images/mam-dashboard.png) |
 
 Once published, the link appears in the Koha OPAC (MARC 856 for a record, the item's URL for an item):
@@ -64,7 +64,7 @@ Once published, the link appears in the Koha OPAC (MARC 856 for a record, the it
 ## Quick start
 
 1. **Install the Koha plugin** from [koha-media-manager releases](https://github.com/tahir242/koha-media-manager/releases).
-2. **Download** `koha-mam-v1.1.2-beta.zip` from [Releases](https://github.com/tahir242/koha-mam/releases), unpack it on
+2. **Download** `koha-mam-v1.2.0.zip` from [Releases](https://github.com/tahir242/koha-mam/releases), unpack it on
    your web server and point the document root at `public/`.
 3. **Configure** `.env` (Koha addresses, API key, and the Instance ID, Client ID and secret shared with the plugin), then:
 

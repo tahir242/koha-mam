@@ -80,8 +80,8 @@ class PublicationService
             $this->execute($operation, $asset);
         } catch (KohaRecordNotFoundException $e) {
             $this->failPermanently($operation, $asset, $asset->item_id !== null
-                ? 'The Koha item no longer exists or now belongs to another record.'
-                : 'The Koha bibliographic record no longer exists.', $e->kind());
+                ? "Koha item #{$asset->item_id} was not found on record #{$asset->biblio_id}. It may have been deleted or moved to another record."
+                : "Koha record #{$asset->biblio_id} was not found. It may have been deleted, or the number is wrong.", $e->kind());
         } catch (KohaException $e) {
             $e->isTransient()
                 ? $this->reschedule($operation, $e->getMessage(), $e->kind())

@@ -1,5 +1,5 @@
 <div class="fade-in">
-    <x-page-header eyebrow="Review" title="Awaiting approval" description="Resources submitted for publication. Oldest submissions first. You cannot approve resources you submitted yourself." />
+    <x-page-header eyebrow="Review" title="Awaiting approval" :description="'Resources submitted for publication. Oldest submissions first.'.(config('dam.authorization.enforce_four_eyes') ? ' You cannot approve resources you submitted yourself.' : ' The four-eyes rule is off: staff may approve their own submissions.')" />
 
     <div class="card divide-y divide-zinc-100">
         @forelse ($assets as $asset)

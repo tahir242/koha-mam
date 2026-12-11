@@ -14,12 +14,15 @@ use App\Media\MediaTypeRegistry;
 use App\Models\AssetVersion;
 use App\Models\DigitalAsset;
 use App\Publishing\AssetWorkflow;
+use App\Publishing\EditConflictException;
 use App\Publishing\PublishingPolicyResolver;
 use App\Publishing\WorkflowException;
 use App\States\Asset\PublicationPending;
 use Flux\Flux;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use Spatie\Activitylog\Models\Activity;
@@ -49,6 +52,14 @@ class AssetDetail extends Component
 
     public string $tab = 'overview';
 
+    /** The details as they were when the form was filled; a save sends only what differs. */
+    #[Locked]
+    public array $loaded = [];
+
+    /** Field labels changed by someone else since the form was filled; set when a save was refused. */
+    #[Locked]
+    public array $conflict = [];
+
     public function mount(DigitalAsset $asset): void
     {
         $this->authorize('view', $asset);
@@ -70,11 +81,25 @@ class AssetDetail extends Component
         $this->marc_relationship = $this->asset->marc_relationship->value;
         $this->link_text = $this->asset->link_text;
         $this->public_note = $this->asset->public_note;
+        $this->loaded = AssetWorkflow::details($this->asset);
+        $this->conflict = [];
+    }
+
+    /** Discard the form's input and show the details as they are stored now. */
+    public function reloadDetails(): void
+    {
+        $this->asset->refresh();
+        $this->fillForm();
+        $this->resetValidation();
     }
 
     public function save(AssetWorkflow $workflow): void
     {
-        $this->authorize('update', $this->asset);
+        if (Gate::denies('update', $this->asset)) {
+            Flux::toast(variant: 'danger', text: 'You are not allowed to change this resource.');
+
+            return;
+        }
 
         $data = $this->validate([
             'title' => ['required', 'string', 'max:250'],
@@ -94,7 +119,24 @@ class AssetDetail extends Component
         };
         unset($data['approval_override']);
 
-        $this->run(fn () => $workflow->updateDetails($this->asset, auth()->user(), $data), 'Details saved.');
+        // Send only what this editor changed, so a save never writes back
+        // stale values over a colleague's edit to another field.
+        $changed = array_filter($data, fn ($value, $field) => ! AssetWorkflow::sameDetail($value, $this->loaded[$field] ?? null), ARRAY_FILTER_USE_BOTH);
+
+        if ($changed === []) {
+            Flux::toast(text: 'There are no changes to save.');
+
+            return;
+        }
+
+        try {
+            $this->run(fn () => $workflow->updateDetails($this->asset, auth()->user(), $changed, array_intersect_key($this->loaded, $changed)), 'Details saved.');
+        } catch (EditConflictException $e) {
+            // Keep the editor's input on screen so it is not lost.
+            $this->asset->refresh();
+            $this->conflict = $e->fields;
+            Flux::toast(variant: 'danger', text: $e->getMessage());
+        }
     }
 
     public function submit(AssetWorkflow $workflow): void
@@ -163,10 +205,14 @@ class AssetDetail extends Component
         try {
             $action();
             Flux::toast(variant: 'success', text: $success);
+        } catch (EditConflictException $e) {
+            throw $e;
         } catch (WorkflowException $e) {
             Flux::toast(variant: 'danger', text: $e->getMessage());
         } catch (AuthorizationException $e) {
-            Flux::toast(variant: 'danger', text: $e->getMessage());
+            // Every refusal is explained; the framework's default text says nothing useful.
+            $message = $e->getMessage();
+            Flux::toast(variant: 'danger', text: $message === '' || $message === 'This action is unauthorized.' ? 'You are not allowed to do this with your role.' : $message);
         }
 
         $this->asset->refresh();
@@ -189,7 +235,8 @@ class AssetDetail extends Component
             'field856' => $managed->build($asset),
             'operations' => $asset->publicationOperations()->with('requester')->limit(10)->get(),
             'views' => $this->viewStats($asset),
-            'history' => Activity::with('causer')->where('subject_type', $asset->getMorphClass())->where('subject_id', $asset->id)->latest()->limit(30)->get(),
+            // Newest first; entries in the same second keep the order they were written in.
+            'history' => Activity::with('causer')->where('subject_type', $asset->getMorphClass())->where('subject_id', $asset->id)->latest()->orderByDesc('id')->limit(30)->get(),
             'busy' => $busy,
             'thumb' => $asset->currentVersion?->file(FileRole::Poster) ?? $asset->currentVersion?->file(FileRole::ImageMedium) ?? $asset->currentVersion?->file(FileRole::Thumbnail),
             'canReplace' => $user->can('replace', $asset),

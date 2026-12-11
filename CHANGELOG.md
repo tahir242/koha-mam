@@ -9,6 +9,56 @@ Companion Koha plugin: [koha-media-manager](https://github.com/tahir242/koha-med
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
+First stable release. Needs the Koha plugin 1.2.0 for Koha session checks.
+
+### Security
+
+- Staff who cannot publish (the cataloguer role) can no longer change what a published resource shows
+  in the catalogue or the public viewer: title, description, link text, public note, MARC relationship,
+  or making it public again. Restricting it or marking it sensitive stays open to them.
+- Marking a published resource sensitive now takes it offline (unpublished, catalogue link removed)
+  instead of leaving it publicly visible.
+- With Koha plugin 1.2.0, the MAM asks Koha every minute (`DAM_KOHA_SESSION_CHECK_SECONDS`) whether
+  the staff member's Koha session is still open. Logging out of Koha, a Koha session timeout or removed
+  Koha permissions end the MAM session; changed permissions apply at once. If Koha cannot be reached,
+  sessions end after `DAM_KOHA_SESSION_CHECK_GRACE` seconds (default 300). Sign-ins from older plugins
+  are unaffected.
+
+### Fixed
+
+- Uploads to a Koha record that does not exist are refused at once ("Koha record #… was not found"),
+  as item uploads already were. Previously they were accepted and failed only at publication.
+- The four-eyes rule now applies to administrators too, as the Approvals page and the User Guide say.
+  `DAM_ENFORCE_FOUR_EYES=false` turns it off for libraries with a single approver.
+- Patrons following the catalogue link of a staff-only resource see a page explaining that it is for
+  library staff only (HTTP 403) instead of a bare "404 Not Found". The catalogue note always says the
+  resource is staff-only, also when a custom public note is set.
+- Staff & roles explains that Koha sets the upper limit of each role.
+- A failed publication shows its reason at the top of the asset page, worded plainly ("Koha record #… was
+  not found").
+- History says what each change did (for example "Access: Public → Restricted to staff"), shows status
+  changes as such, and keeps entries from the same second in the order they happened.
+- Every refused action on the asset page is explained in a message.
+- Koha publishing is in the menu only for staff who can publish; others opening it see that it is
+  read-only.
+- Breadcrumb and card links are at least 24 px tall (WCAG 2.2 target size).
+- Two staff editing the same asset no longer overwrite each other's changes. A save writes only the
+  fields that were changed; if someone else changed the same field after the page was opened, the save is
+  refused with a notice that keeps the typed values and offers **Load current details**. A description can
+  now also be cleared.
+
+### Added
+
+- Administrators can add a staff member by Koha patron number before their first sign-in, so their role
+  is ready when they first open the MAM.
+
+### Documentation
+
+- The User Guide states what "online viewing only" does and does not prevent: originals are never
+  served, but viewing copies reach the browser and can be saved.
+
 ## [1.1.2] - 2026-11-24
 
 ### Changed

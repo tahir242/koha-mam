@@ -67,12 +67,25 @@ class PublicAccessTest extends TestCase
     {
         $asset = $this->asset(attributes: ['access_level' => 'restricted']);
 
-        $this->get('/view/'.$asset->uuid)->assertNotFound();
+        $this->get('/view/'.$asset->uuid)
+            ->assertForbidden()
+            ->assertSee('Available to library staff only')
+            ->assertSee($asset->title)
+            ->assertDontSee('<video', false)
+            ->assertDontSee('/media/', false);
         $this->get($this->signed($asset, FileRole::ViewerPdf))->assertNotFound();
+        $this->assertDatabaseMissing('media_access_events', ['digital_asset_id' => $asset->id]);
 
         $this->actingAsStaff();
         $this->get('/view/'.$asset->uuid)->assertOk();
         $this->get($this->signed($asset, FileRole::ViewerPdf))->assertOk();
+    }
+
+    public function test_unpublished_restricted_assets_stay_not_found(): void
+    {
+        $asset = $this->asset(Unpublished::class, ['access_level' => 'restricted']);
+
+        $this->get('/view/'.$asset->uuid)->assertNotFound()->assertDontSee($asset->title);
     }
 
     public function test_staff_can_preview_unpublished_assets(): void

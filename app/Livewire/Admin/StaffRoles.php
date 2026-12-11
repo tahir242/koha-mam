@@ -22,6 +22,13 @@ class StaffRoles extends Component
     #[Url(except: '')]
     public string $search = '';
 
+    // Add a staff member before their first sign-in, so their role is ready.
+    public string $newPatronId = '';
+
+    public string $newUserid = '';
+
+    public string $newRole = 'reviewer';
+
     public function boot(): void
     {
         $this->authorize('media.manage_settings');
@@ -45,6 +52,38 @@ class StaffRoles extends Component
 
         $user->update(['role' => $role, 'is_active' => $role !== 'suspended']);
         Flux::toast(variant: 'success', text: "{$user->name()} is now {$user->roleLabel()}.");
+    }
+
+    public function addStaff(): void
+    {
+        $data = $this->validate([
+            'newPatronId' => ['required', 'integer', 'min:1', 'max:2147483647'],
+            'newUserid' => ['required', 'string', 'max:75', 'regex:/^[^\s<>"]+$/'],
+            'newRole' => ['required', Rule::in(array_keys(config('dam.authorization.roles')))],
+        ], attributes: ['newPatronId' => 'Koha patron number', 'newUserid' => 'Koha user ID', 'newRole' => 'role']);
+
+        $instance = config('dam.koha.instance_id');
+
+        if (User::where('koha_instance_id', $instance)->where('koha_patron_id', (int) $data['newPatronId'])->exists()) {
+            $this->addError('newPatronId', 'This Koha patron is already listed. Change their role in the table.');
+
+            return;
+        }
+
+        $user = User::create([
+            'koha_instance_id' => $instance,
+            'koha_patron_id' => (int) $data['newPatronId'],
+            'koha_userid' => $data['newUserid'],
+            'role' => $data['newRole'],
+            'is_active' => $data['newRole'] !== 'suspended',
+        ]);
+
+        activity('auth')->causedBy(auth()->user())->performedOn($user)->event('staff_added')
+            ->withProperties(['koha_patron_id' => $user->koha_patron_id, 'koha_userid' => $user->koha_userid, 'role' => $user->role])
+            ->log('Staff member added before first sign-in');
+
+        $this->reset('newPatronId', 'newUserid');
+        Flux::toast(variant: 'success', text: "{$user->koha_userid} is listed as {$user->roleLabel()}. The role applies from their first sign-in from Koha.");
     }
 
     public function render()
