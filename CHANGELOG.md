@@ -9,6 +9,10 @@ Companion Koha plugin: [koha-media-manager](https://github.com/tahir242/koha-med
 
 ## [Unreleased]
 
+### Changed
+
+- Demo: uses the Koha plugin 1.2.1.
+
 ### Fixed
 
 - Demo: rebuilding an existing demo after a new plugin release now installs that release. Before, the
