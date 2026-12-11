@@ -11,7 +11,7 @@ Companion Koha plugin: [koha-media-manager](https://github.com/tahir242/koha-med
 
 ### Changed
 
-- Demo: uses the Koha plugin 1.2.2.
+- Demo: uses the Koha plugin 1.2.3.
 
 ### Fixed
 
