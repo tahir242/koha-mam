@@ -3,6 +3,7 @@
 namespace App\Auth\Sso;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -92,7 +93,42 @@ class CodeExchangeAdapter implements KohaSsoAdapter
             tokenId: $data['correlation_id'],
             kohaCapabilities: array_values($data['capabilities']),
             itemId: $data['context']['item_id'] ?? null,
+            sessionRef: $data['session_ref'] ?? null,
         );
+    }
+
+    public function sessionStatus(string $sessionRef): KohaSessionStatus
+    {
+        if (! preg_match('/^[0-9a-f]{64}$/', $sessionRef) || blank($this->config['session_url'] ?? null) || ! $this->secretValid()) {
+            throw SsoException::misconfigured('Koha session check is not configured.');
+        }
+
+        try {
+            $response = $this->client()->post($this->config['session_url'], ['session_ref' => $sessionRef]);
+        } catch (ConnectionException $e) {
+            throw SsoException::unavailable('Koha session check unreachable.');
+        }
+
+        $data = $response->json();
+
+        if (! $response->successful() || ! is_array($data) || ! is_bool($data['active'] ?? null)) {
+            Log::warning('Koha session check failed', ['status' => $response->status()]);
+
+            throw SsoException::unavailable("Koha session check returned HTTP {$response->status()}.");
+        }
+
+        if (! $data['active']) {
+            return new KohaSessionStatus(false, [], is_string($data['reason'] ?? null) ? mb_substr($data['reason'], 0, 40) : null);
+        }
+
+        $capabilities = $data['capabilities'] ?? null;
+
+        if (! is_array($capabilities) || ! in_array('media.access', $capabilities, true)
+            || array_diff($capabilities, array_keys($this->config['capability_map'])) !== []) {
+            throw SsoException::invalidResponse('Koha session check returned invalid capabilities.');
+        }
+
+        return new KohaSessionStatus(true, array_values($capabilities));
     }
 
     public function describe(): array
@@ -114,16 +150,7 @@ class CodeExchangeAdapter implements KohaSsoAdapter
     private function exchange(string $code): array
     {
         try {
-            $response = Http::timeout((int) ($this->kohaConfig['timeout'] ?? 15))
-                ->connectTimeout((int) ($this->kohaConfig['connect_timeout'] ?? 5))
-                ->withOptions(['verify' => filter_var($this->kohaConfig['verify_tls'] ?? true, FILTER_VALIDATE_BOOL), 'allow_redirects' => false])
-                ->withHeaders([
-                    'X-Media-Client' => $this->config['client_id'],
-                    'X-Media-Secret' => $this->config['client_secret'],
-                ])
-                ->acceptJson()
-                ->asJson()
-                ->post($this->config['exchange_url'], ['code' => $code]);
+            $response = $this->client()->post($this->config['exchange_url'], ['code' => $code]);
         } catch (ConnectionException $e) {
             Log::warning('Koha SSO exchange unreachable', ['error' => $e->getMessage()]);
 
@@ -152,6 +179,19 @@ class CodeExchangeAdapter implements KohaSsoAdapter
     /**
      * Strictly validate the exchange response against the published contract.
      */
+    private function client(): PendingRequest
+    {
+        return Http::timeout((int) ($this->kohaConfig['timeout'] ?? 15))
+            ->connectTimeout((int) ($this->kohaConfig['connect_timeout'] ?? 5))
+            ->withOptions(['verify' => filter_var($this->kohaConfig['verify_tls'] ?? true, FILTER_VALIDATE_BOOL), 'allow_redirects' => false])
+            ->withHeaders([
+                'X-Media-Client' => $this->config['client_id'],
+                'X-Media-Secret' => $this->config['client_secret'],
+            ])
+            ->acceptJson()
+            ->asJson();
+    }
+
     private function verify(array $data, string $expectedState): void
     {
         $int = fn ($v) => is_int($v) && $v >= 1;
@@ -178,6 +218,8 @@ class CodeExchangeAdapter implements KohaSsoAdapter
             'expires_at' => is_int($data['expires_at'] ?? null) && is_int($data['issued_at'] ?? null) && $data['expires_at'] > $data['issued_at'],
             'correlation_id' => is_string($data['correlation_id'] ?? null) && (bool) preg_match('/^[0-9a-f]{64}$/', $data['correlation_id']),
             'state' => is_string($data['state'] ?? null) && hash_equals($expectedState, $data['state']),
+            // Optional (plugin 1.2+): reference for later session checks.
+            'session_ref' => ! array_key_exists('session_ref', $data) || (is_string($data['session_ref']) && (bool) preg_match('/^[0-9a-f]{64}$/', $data['session_ref'])),
         ];
 
         $failed = array_keys(array_filter($checks, fn ($ok) => ! $ok));

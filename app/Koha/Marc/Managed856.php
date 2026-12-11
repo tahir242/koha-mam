@@ -31,10 +31,13 @@ class Managed856
         $subfields[] = ['u', $asset->viewerUrl()];
         $subfields[] = ['y', $asset->linkText()];
 
-        $note = $asset->public_note ?: ($restricted ? $marc['restricted_note'] : null);
+        // $z is repeatable: a custom note never hides that the resource is staff-only.
+        if ($restricted && $marc['restricted_note']) {
+            $subfields[] = ['z', $marc['restricted_note']];
+        }
 
-        if ($note) {
-            $subfields[] = ['z', $note];
+        if ($asset->public_note) {
+            $subfields[] = ['z', $asset->public_note];
         }
 
         // $7 Access status: 0 = open access, 1 = restricted access.

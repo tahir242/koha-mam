@@ -72,6 +72,17 @@
         </x-slot:actions>
     </x-page-header>
 
+    @if ($state->equals(Asset\PublicationFailed::class) && ($failure = $operations->first(fn ($op) => $op->last_error)))
+        <x-notice variant="danger" class="mb-6" heading="Publication to Koha failed">
+            {{ $failure->last_error }}
+            @if ($can(Capability::Publish))
+                Fix the cause, then choose <strong>Retry publication</strong>. Details are on the <strong>Koha link</strong> tab.
+            @else
+                Ask a reviewer to retry once the cause is fixed. Details are on the <strong>Koha link</strong> tab.
+            @endif
+        </x-notice>
+    @endif
+
     @if ($asset->rejection_reason && $state->equals(Asset\ReadyForReview::class))
         <x-notice variant="warning" icon="chat-bubble-left-ellipsis" class="mb-6" heading="Returned by reviewer">
             {{ $asset->rejection_reason }}
@@ -134,6 +145,14 @@
                 <div class="p-6">
                     @if ($tab === 'overview')
                         <form wire:submit="save" class="space-y-5">
+                            @if ($conflict !== [])
+                                <x-notice variant="danger" heading="Someone else changed this resource">
+                                    While you were editing, the {{ implode(', ', $conflict) }} {{ count($conflict) === 1 ? 'was' : 'were' }} changed by someone else, so your changes were not saved. They are still in the form below; copy anything you want to keep, then load the current details and make your change again.
+                                    <div class="mt-3">
+                                        <flux:button size="sm" wire:click="reloadDetails" type="button">Load current details</flux:button>
+                                    </div>
+                                </x-notice>
+                            @endif
                             <flux:input wire:model="title" label="Title" required :disabled="! $user->can('update', $asset)" />
                             <flux:textarea wire:model="description" label="Description" rows="3" description="Shown to staff and on the public viewer." :disabled="! $user->can('update', $asset)" />
 
@@ -277,13 +296,13 @@
                     @else
                         <ol class="space-y-0">
                             @forelse ($history as $entry)
+                                @php $item = \App\Support\AssetHistoryEntry::from($entry); @endphp
                                 <li class="relative border-l border-zinc-200 py-3 pl-5">
-                                    <span class="absolute -left-[5px] top-[18px] size-2.5 rounded-full border-2 border-white bg-brand/60"></span>
-                                    <p class="text-sm text-zinc-800">{{ $entry->description }}</p>
-                                    @php $props = collect($entry->properties ?? [])->except(['attributes', 'old'])->filter(fn ($v) => is_scalar($v)); @endphp
-                                    @if ($props->isNotEmpty())
-                                        <p class="mt-0.5 text-xs text-zinc-500">{{ $props->map(fn ($v, $k) => str_replace('_', ' ', $k).': '.$v)->implode(' · ') }}</p>
-                                    @endif
+                                    <span @class(['absolute -left-[5px] top-[18px] size-2.5 rounded-full border-2 border-white', 'bg-brand/60' => ! $item->automatic, 'bg-zinc-300' => $item->automatic])></span>
+                                    <p @class(['text-sm', 'text-zinc-800' => ! $item->automatic, 'text-zinc-500' => $item->automatic])>{{ $item->title }}</p>
+                                    @foreach ($item->details as $detail)
+                                        <p class="mt-0.5 text-xs text-zinc-500">{{ $detail }}</p>
+                                    @endforeach
                                     <p class="text-xs text-zinc-400">{{ $entry->causer?->name() ?? 'System' }} · {{ $entry->created_at->format('d M Y H:i') }}</p>
                                 </li>
                             @empty
@@ -344,7 +363,7 @@
                     <p class="mt-3 text-sm text-zinc-700"><span class="text-xs text-zinc-500">Koha item</span><br>{{ $asset->itemLabel() }}@if ($asset->itemDetails())<br><span class="text-xs text-zinc-500">{{ $asset->itemDetails() }}</span>@endif</p>
                     <a href="{{ route('biblios.show', ['biblio' => $asset->biblio_id, 'item' => $asset->item_id]) }}" wire:navigate class="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">Open item workspace <flux:icon name="arrow-right" variant="micro" class="size-3.5" /></a><br>
                 @endif
-                <a href="{{ route('biblios.show', $asset->biblio_id) }}" wire:navigate class="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">Open record workspace <flux:icon name="arrow-right" variant="micro" class="size-3.5" /></a>
+                <a href="{{ route('biblios.show', $asset->biblio_id) }}" wire:navigate class="link-target mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">Open record workspace <flux:icon name="arrow-right" variant="micro" class="size-3.5" /></a>
             </section>
 
             <section class="card p-5 text-sm">

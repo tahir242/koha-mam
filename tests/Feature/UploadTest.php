@@ -25,11 +25,14 @@ class UploadTest extends TestCase
 
     private const PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 
+    private FakeKoha $koha;
+
     protected function setUp(): void
     {
         parent::setUp();
         Queue::fake();
         Storage::fake('dam_quarantine');
+        $this->koha = FakeKoha::install()->withRecord(42);
     }
 
     private function upload(string $name, string $content, array $extra = [], ?string $range = null)
@@ -165,10 +168,30 @@ class UploadTest extends TestCase
         $this->assertSame($asset->current_version_id, $asset->fresh()->current_version_id);
     }
 
+    public function test_upload_to_a_record_that_does_not_exist_is_refused(): void
+    {
+        $this->actingAsStaff();
+
+        $this->upload('Report.pdf', self::PDF, ['biblio_id' => 999999])
+            ->assertUnprocessable()
+            ->assertJson(['message' => 'Koha record #999999 was not found. Check the record and try again.']);
+
+        $this->assertSame(0, DigitalAsset::count());
+    }
+
+    public function test_upload_waits_when_koha_cannot_confirm_the_record(): void
+    {
+        $this->actingAsStaff();
+        $this->koha->fail('GET', 42, 503, 5);
+
+        $this->upload('Report.pdf', self::PDF)->assertStatus(503);
+        $this->assertSame(0, DigitalAsset::count());
+    }
+
     public function test_item_level_upload_is_attached_to_the_item(): void
     {
         $this->actingAsStaff();
-        FakeKoha::install()->withItem(456, 42, '39999000123');
+        $this->koha->withItem(456, 42, '39999000123');
 
         $uuid = $this->upload('Copy.pdf', self::PDF, ['item_id' => 456])->assertCreated()->json('asset');
 
@@ -182,7 +205,7 @@ class UploadTest extends TestCase
     public function test_item_without_a_barcode_can_receive_media(): void
     {
         $this->actingAsStaff();
-        FakeKoha::install()->withItem(456, 42);
+        $this->koha->withItem(456, 42);
 
         $uuid = $this->upload('Copy.pdf', self::PDF, ['item_id' => 456])->assertCreated()->json('asset');
 
@@ -194,7 +217,7 @@ class UploadTest extends TestCase
     public function test_item_of_another_record_or_deleted_item_is_refused(): void
     {
         $this->actingAsStaff();
-        FakeKoha::install()->withItem(456, 99, '39999000123');
+        $this->koha->withItem(456, 99, '39999000123');
 
         $this->upload('Copy.pdf', self::PDF, ['item_id' => 456])->assertUnprocessable();
         $this->upload('Copy.pdf', self::PDF, ['item_id' => 457])->assertUnprocessable();
@@ -205,7 +228,7 @@ class UploadTest extends TestCase
     public function test_same_file_may_be_attached_to_the_record_and_to_an_item(): void
     {
         $this->actingAsStaff();
-        FakeKoha::install()->withItem(456, 42, '39999000123');
+        $this->koha->withItem(456, 42, '39999000123');
 
         $this->upload('Report.pdf', self::PDF)->assertCreated();
         $this->upload('Report.pdf', self::PDF, ['item_id' => 456])->assertCreated();

@@ -1,6 +1,6 @@
 # MAM — Media Asset Management for Koha — User Guide
 
-**Version 1.1.2 (beta)** · Works with Koha 26.05 (minimum 22.11) and the
+**Version 1.2.0** · Works with Koha 26.05 (minimum 22.11) and the
 [Koha plugin](https://github.com/tahir242/koha-media-manager) · Author: Tahir Ali Channa
 
 This guide is for **library staff** (cataloguers, reviewers) and the **administrators** who install and
@@ -38,7 +38,7 @@ The **MAM (Media Asset Management)** is the library's home for digital media tha
 records: scanned books and theses, PDFs and Office documents, photographs, lecture recordings, audio
 and video. Staff upload files straight from Koha; the MAM checks them, prepares them for safe viewing,
 routes them through review and publishes a link back into Koha. Patrons and staff then open the media
-in a secure online viewer.
+in an online viewer.
 
 | | |
 |---|---|
@@ -49,7 +49,7 @@ in a secure online viewer.
 | **Safe by default** | Every file is checked, virus-scanned and stored privately; originals are never handed out. |
 | **Review before publishing** | Configurable approval rules, with a four-eyes rule so nobody approves their own upload. |
 | **Published into Koha** | Record media appears as an online resource (MARC 856); item media in the item's **URL** column (952$u). |
-| **Secure viewer** | Read and play online — documents with search, adaptive video streaming, audio and zoomable images — with a watermark and no download button. |
+| **Online viewer** | Read and play online — documents with search, adaptive video streaming, audio and zoomable images — with a watermark and no download button (a deterrent, not copy protection; see [The public viewer](#9-the-public-viewer)). |
 | **View statistics** | YouTube-style view counts: real watching or reading, not page loads; repeat views and bots are filtered out. |
 | **Complete audit trail** | Every sign-in, upload, decision and publication is recorded. |
 
@@ -99,6 +99,11 @@ MAM from Koha again to continue.
    - **Sensitive** — always needs review before publishing.
 5. For record media you can also set the **relationship** (resource, version, related), **link text** and a
    **public note** shown with the link in the catalogue.
+
+**Two people editing the same asset.** Saving changes only the fields you changed, so a colleague's change
+to another field is kept. If someone else changed the same field after you opened the page, your save is
+refused with **Someone else changed this resource**. Your typing stays in the form: copy what you want to
+keep, choose **Load current details**, and make your change again.
 
 **Items without a barcode.** Items are identified by their **item number**, which every saved item has.
 Save the item in Koha first; the barcode is shown in the MAM as soon as it is assigned.
@@ -160,8 +165,16 @@ The viewer shows the catalogue details and a link back to the OPAC record, the *
 optional watermark. There is no download or print button, media links expire, and other websites cannot
 embed the files.
 
-> Viewing online is not copy protection: anything shown on a screen can be captured. For sensitive material,
-> use **Restricted** access or do not publish.
+> **What "online viewing only" does and does not do.** It discourages copying; it does not prevent it.
+>
+> - **Never served:** the original upload. Patrons only ever receive the processed viewing copy.
+> - **Reaches the browser whole:** the viewing copy of a document (a PDF) is sent complete through a link that
+>   expires after 5 minutes. A visitor can still save it with browser tools. Images (large size) and audio
+>   are sent the same way; video arrives in short segments that can be recorded.
+> - **The watermark** is drawn over the page, not into the file.
+>
+> Tell rights holders that the MAM offers online access with deterrents, not copy protection. For material
+> that must not be copied, use **Restricted** access or do not publish it.
 
 ## 10. Views: how they are counted
 
@@ -202,6 +215,7 @@ Koha is the upper limit.
 | Koha permissions | Allows in the MAM (at most) |
 |---|---|
 | Cataloguer: `catalogue` + `plugins → tool` + `editcatalogue → edit_catalogue` | Dashboard, upload, edit, replace, submit |
+| Cataloguer in a *Reviewer patron category* (plugin 1.2+ setting) | The above, plus review, approve, publish, unpublish, delete, audit |
 | Superlibrarian | Everything: review, approve, publish, unpublish, delete, audit, administration |
 
 | MAM role | Can |
@@ -212,7 +226,11 @@ Koha is the upper limit.
 | **Administrator** | Everything |
 | **Suspended** | Nothing (sign-in refused) |
 
-Administrators assign roles in **Administration → Staff & roles**.
+Administrators assign roles in **Administration → Staff & roles**. Nobody approves their own submission, administrators included.
+A library with a single approver can turn the rule off with `DAM_ENFORCE_FOUR_EYES=false`.
+
+A published resource set to **Restricted to staff** keeps its catalogue link, marked as staff-only. Patrons who follow it see a
+page saying the resource is for library staff only, instead of an error.
 
 ## 13. Administration
 
@@ -238,7 +256,7 @@ Administrators assign roles in **Administration → Staff & roles**.
 
 **Install**
 
-1. Download `koha-mam-v1.1.2-beta.zip` from the
+1. Download `koha-mam-v1.2.0.zip` from the
    [Releases page](https://github.com/tahir242/koha-mam/releases) and unpack it (it already contains the PHP
    dependencies and the built front end), or clone the repository and build it (see the
    [Developer Guide](DEVELOPER_GUIDE.md#14-building-and-deploying)).

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AccessLevel;
 use App\Models\DigitalAsset;
+use App\Models\PublicationOperation;
 use App\Models\PublishingPolicy;
 use App\Models\User;
 use App\Publishing\AssetWorkflow;
@@ -14,6 +16,7 @@ use App\States\Asset\Processing;
 use App\States\Asset\PublicationPending;
 use App\States\Asset\Published;
 use App\States\Asset\ReadyForReview;
+use App\States\Asset\Unpublished;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -126,6 +129,38 @@ class WorkflowTest extends TestCase
         $workflow->approve($asset->fresh(), $reviewer);
     }
 
+    public function test_four_eyes_applies_to_administrators_too(): void
+    {
+        $admin = User::factory()->role('administrator')->create();
+        $asset = $this->readyAsset();
+        $workflow = app(AssetWorkflow::class);
+        $workflow->submit($asset, $admin);
+
+        try {
+            $workflow->approve($asset->fresh(), $admin);
+            $this->fail('An administrator approved their own submission.');
+        } catch (WorkflowException $e) {
+            $this->assertSame('You cannot approve a resource you submitted yourself.', $e->getMessage());
+        }
+
+        $this->assertTrue($asset->fresh()->state->equals(PendingApproval::class));
+
+        $workflow->approve($asset->fresh(), User::factory()->role('reviewer')->create());
+        $this->assertTrue($asset->fresh()->state->equals(PublicationPending::class));
+    }
+
+    public function test_four_eyes_can_be_turned_off_for_single_person_libraries(): void
+    {
+        config(['dam.authorization.enforce_four_eyes' => false]);
+        $admin = User::factory()->role('administrator')->create();
+        $asset = $this->readyAsset();
+        $workflow = app(AssetWorkflow::class);
+        $workflow->submit($asset, $admin);
+
+        $workflow->approve($asset->fresh(), $admin);
+        $this->assertTrue($asset->fresh()->state->equals(PublicationPending::class));
+    }
+
     public function test_cataloguer_cannot_approve(): void
     {
         $asset = $this->readyAsset();
@@ -190,5 +225,104 @@ class WorkflowTest extends TestCase
         app(AssetWorkflow::class)->updateDetails($asset->fresh(), $reviewer, ['is_sensitive' => true]);
 
         $this->assertFalse($asset->fresh()->isPublished());
+    }
+
+    private function publishedAsset(array $attributes = []): DigitalAsset
+    {
+        $asset = $this->readyAsset($attributes);
+        $asset->forceFill(['state' => Published::getMorphClass()])->saveQuietly();
+
+        return $asset->fresh();
+    }
+
+    public function test_cataloguer_cannot_change_the_public_link_of_a_published_asset(): void
+    {
+        $asset = $this->publishedAsset(['link_text' => 'Read online']);
+        $cataloguer = User::factory()->role('cataloguer')->create();
+
+        try {
+            app(AssetWorkflow::class)->updateDetails($asset, $cataloguer, ['link_text' => 'Changed', 'public_note' => 'Changed too']);
+            $this->fail('A cataloguer changed the catalogue link of a published asset.');
+        } catch (AuthorizationException) {
+        }
+
+        $this->assertSame('Read online', $asset->fresh()->link_text);
+        $this->assertNull($asset->fresh()->public_note);
+        $this->assertSame(0, PublicationOperation::where('digital_asset_id', $asset->id)->count());
+    }
+
+    public function test_cataloguer_cannot_change_the_title_of_a_published_asset(): void
+    {
+        $asset = $this->publishedAsset(['title' => 'Original']);
+
+        $this->expectException(AuthorizationException::class);
+
+        app(AssetWorkflow::class)->updateDetails($asset, User::factory()->role('cataloguer')->create(), ['title' => 'Renamed']);
+    }
+
+    public function test_cataloguer_cannot_make_a_restricted_published_asset_public(): void
+    {
+        $asset = $this->publishedAsset(['access_level' => AccessLevel::Restricted]);
+
+        try {
+            app(AssetWorkflow::class)->updateDetails($asset, User::factory()->role('cataloguer')->create(), ['access_level' => 'public']);
+            $this->fail('A cataloguer exposed a restricted published asset.');
+        } catch (AuthorizationException) {
+        }
+
+        $this->assertSame(AccessLevel::Restricted, $asset->fresh()->access_level);
+    }
+
+    public function test_cataloguer_may_restrict_a_published_asset(): void
+    {
+        $asset = $this->publishedAsset(['access_level' => AccessLevel::Public]);
+
+        app(AssetWorkflow::class)->updateDetails($asset, User::factory()->role('cataloguer')->create(), ['access_level' => 'restricted']);
+
+        $this->assertSame(AccessLevel::Restricted, $asset->fresh()->access_level);
+    }
+
+    public function test_cataloguer_marking_a_published_asset_sensitive_takes_it_offline(): void
+    {
+        $asset = $this->publishedAsset();
+
+        app(AssetWorkflow::class)->updateDetails($asset, User::factory()->role('cataloguer')->create(), ['is_sensitive' => true]);
+
+        $fresh = $asset->fresh();
+        $this->assertTrue($fresh->is_sensitive);
+        $this->assertFalse($fresh->isPublished());
+        $this->assertTrue($fresh->state->equals(Unpublished::class));
+        $this->assertSame(1, PublicationOperation::where('digital_asset_id', $asset->id)->where('action', PublicationOperation::ACTION_UNLINK)->count());
+    }
+
+    public function test_unchanged_form_values_do_not_count_as_public_changes(): void
+    {
+        $asset = $this->publishedAsset(['title' => 'Same', 'description' => null, 'link_text' => null, 'public_note' => null]);
+
+        app(AssetWorkflow::class)->updateDetails($asset, User::factory()->role('cataloguer')->create(), [
+            'title' => 'Same', 'description' => '', 'access_level' => $asset->access_level->value,
+            'marc_relationship' => $asset->marc_relationship->value, 'link_text' => '', 'public_note' => '',
+        ]);
+
+        $this->assertSame('Same', $asset->fresh()->title);
+    }
+
+    public function test_publisher_may_change_the_public_link_of_a_published_asset(): void
+    {
+        $asset = $this->publishedAsset();
+
+        app(AssetWorkflow::class)->updateDetails($asset, User::factory()->role('trusted_cataloguer')->create(), ['link_text' => 'Watch the lecture']);
+
+        $this->assertSame('Watch the lecture', $asset->fresh()->link_text);
+        $this->assertSame(1, PublicationOperation::where('digital_asset_id', $asset->id)->where('action', PublicationOperation::ACTION_LINK)->count());
+    }
+
+    public function test_cataloguer_may_still_edit_an_unpublished_asset(): void
+    {
+        $asset = $this->readyAsset(['title' => 'Draft title']);
+
+        app(AssetWorkflow::class)->updateDetails($asset, User::factory()->role('cataloguer')->create(), ['title' => 'Better title', 'access_level' => 'public']);
+
+        $this->assertSame('Better title', $asset->fresh()->title);
     }
 }

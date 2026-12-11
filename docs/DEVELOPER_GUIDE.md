@@ -1,6 +1,6 @@
 # MAM — Media Asset Management for Koha — Developer Guide
 
-**Version 1.1.2 (beta)** · Laravel 13 · PHP 8.3+ · Author: Tahir Ali Channa
+**Version 1.2.0** · Laravel 13 · PHP 8.3+ · Author: Tahir Ali Channa
 
 For developers, integrators and operators: architecture, data model, the Koha integration, processing,
 delivery, view counting, security, testing, building, deployment and releases. Staff and administrators
@@ -227,8 +227,8 @@ ready_for_review / unpublished ─(policy allows direct publish)─────�
 ```
 
 **Policies** (`PublishingPolicyResolver`): sensitive → approval; no `media.publish` → approval; per-asset
-override; highest-priority matching policy; then the default. Four-eyes: reviewers cannot approve their own
-submissions. Rejections need a reason.
+override; highest-priority matching policy; then the default. Four-eyes (`DAM_ENFORCE_FOUR_EYES`, on by default):
+nobody approves their own submission, administrators included. Rejections need a reason.
 
 **Outbox** (`PublicationService`, queue `publication`, one writer per record via a cache lock):
 

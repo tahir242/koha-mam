@@ -109,3 +109,14 @@
         transition-duration: 0.01ms !important;
     }
 }
+
+/*
+ * Inline text links in breadcrumbs and cards: at least 24 px tall so they meet
+ * WCAG 2.2 target size (2.5.8) on touch screens, without changing the layout.
+ */
+nav[aria-label='Breadcrumb'] a,
+.link-target {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.5rem;
+}

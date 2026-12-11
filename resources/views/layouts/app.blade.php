@@ -22,7 +22,8 @@
         ['route' => 'dashboard', 'label' => 'Overview', 'icon' => 'squares-2x2', 'can' => 'media.view_dashboard'],
         ['route' => 'library', 'label' => 'Asset library', 'icon' => 'rectangle-stack', 'can' => 'media.view_dashboard'],
         ['route' => 'approvals', 'label' => 'Approvals', 'icon' => 'check-badge', 'can' => 'media.review'],
-        ['route' => 'publications', 'label' => 'Koha publishing', 'icon' => 'arrow-path-rounded-square', 'can' => 'media.view_dashboard'],
+        // Only staff who can publish can act on the outbox; others follow their resources on each asset's Koha link tab.
+        ['route' => 'publications', 'label' => 'Koha publishing', 'icon' => 'arrow-path-rounded-square', 'can' => 'media.publish'],
     ];
     $admin = [
         ['route' => 'admin.integration', 'label' => 'Koha integration', 'icon' => 'link', 'can' => 'media.manage_settings'],

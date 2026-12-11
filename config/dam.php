@@ -23,7 +23,7 @@ $csv = static fn (?string $value): array => array_values(array_filter(array_map(
 return [
 
     // Application release; the release workflow checks Git tags against it.
-    'version' => '1.1.2',
+    'version' => '1.2.0',
 
     'institution' => [
         'name' => env('DAM_INSTITUTION_NAME', 'Sindh Institute of Urology and Transplantation'),
@@ -80,6 +80,7 @@ return [
         'client_secret' => env('KOHA_SSO_CLIENT_SECRET'),
         // Fixed, trusted Koha URLs derived from KOHA_STAFF_URL. Never taken from request input.
         'exchange_url' => $kohaStaffUrl.'/api/v1/contrib/media-manager/exchange',
+        'session_url' => $kohaStaffUrl.'/api/v1/contrib/media-manager/session',
         'return_url' => $kohaStaffUrl.'/cgi-bin/koha/plugins/run.pl',
         'plugin_class' => 'Koha::Plugin::Com::Library::MediaManager',
         'audience' => 'media-manager',
@@ -94,6 +95,13 @@ return [
         ],
         // Absolute session lifetime; staff must re-enter through Koha after it.
         'absolute_lifetime_minutes' => (int) env('DAM_SESSION_ABSOLUTE_LIFETIME', 480),
+        // How often (seconds) a signed-in session asks Koha (plugin 1.2+) whether the staff
+        // member's Koha session is still open and what they may do. Logging out of Koha, its
+        // session timing out, or losing the Koha permissions ends the MAM session.
+        'koha_session_check_seconds' => max(15, (int) env('DAM_KOHA_SESSION_CHECK_SECONDS', 60)),
+        // While Koha cannot be reached, sessions continue for at most this long after the
+        // last successful check, then end.
+        'koha_session_check_grace_seconds' => (int) env('DAM_KOHA_SESSION_CHECK_GRACE', 300),
         // TEST-ONLY: allow plain-HTTP Koha/MAM URLs. Never enable in production.
         'allow_insecure_http' => $allowInsecureHttp,
         // Production sign-in must arrive over HTTPS unless plain HTTP is allowed.

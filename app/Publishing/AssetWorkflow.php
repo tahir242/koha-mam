@@ -64,7 +64,8 @@ class AssetWorkflow
         $this->authorize($user, Capability::Approve);
         $this->assertState($asset, [PendingApproval::class], 'approved');
 
-        if (config('dam.authorization.enforce_four_eyes') && $asset->submitted_by === $user->id && $user->role !== 'administrator') {
+        // Applies to every role: administrators may skip approval only through an explicit publishing policy.
+        if (config('dam.authorization.enforce_four_eyes') && $asset->submitted_by === $user->id) {
             throw new WorkflowException('You cannot approve a resource you submitted yourself.');
         }
 
@@ -132,14 +133,22 @@ class AssetWorkflow
         $this->authorize($user, Capability::Unpublish);
         $this->assertState($asset, [Published::class, PublicationPending::class, PublicationFailed::class], 'unpublished');
 
-        DB::transaction(function () use ($asset, $user) {
-            // Public access ends immediately; the Koha link is removed asynchronously.
-            $asset->forceFill(['unpublished_at' => now()])->save();
-            $asset->state->transitionTo(Unpublished::class);
-            $this->enqueue($asset, PublicationOperation::ACTION_UNLINK, $user);
-        });
+        DB::transaction(fn () => $this->takeOffline($asset, $user));
 
         $this->log($asset, $user, 'unpublished', 'Unpublished', ['reason' => $reason]);
+    }
+
+    /**
+     * End public access and queue removal of the Koha link. Callers check
+     * permission: unpublish() needs media.unpublish, while marking a resource
+     * sensitive is a protective edit open to anyone who may edit it.
+     */
+    private function takeOffline(DigitalAsset $asset, User $user): void
+    {
+        // Public access ends immediately; the Koha link is removed asynchronously.
+        $asset->forceFill(['unpublished_at' => now()])->save();
+        $asset->state->transitionTo(Unpublished::class);
+        $this->enqueue($asset, PublicationOperation::ACTION_UNLINK, $user);
     }
 
     public function archive(DigitalAsset $asset, User $user): void
@@ -220,10 +229,93 @@ class AssetWorkflow
      * Update staff-editable details. Changes that affect the managed 856
      * of a published asset enqueue a link refresh.
      */
-    public function updateDetails(DigitalAsset $asset, User $user, array $data): void
+    /** Editable details, by field, with their labels for messages. */
+    public const DETAIL_FIELDS = [
+        'title' => 'title',
+        'description' => 'description',
+        'access_level' => 'access level',
+        'is_sensitive' => 'sensitive flag',
+        'requires_approval_override' => 'approval rule',
+        'marc_relationship' => 'catalogue relationship',
+        'link_text' => 'link text',
+        'public_note' => 'public note',
+    ];
+
+    /**
+     * The editable details as stored, in the shape updateDetails() takes:
+     * enums as their values, empty text as null.
+     *
+     * @return array<string, mixed>
+     */
+    public static function details(DigitalAsset $asset): array
+    {
+        return [
+            'title' => $asset->title,
+            'description' => self::blankToNull($asset->description),
+            'access_level' => $asset->access_level->value,
+            'is_sensitive' => (bool) $asset->is_sensitive,
+            'requires_approval_override' => $asset->requires_approval_override,
+            'marc_relationship' => $asset->marc_relationship->value,
+            'link_text' => self::blankToNull($asset->link_text),
+            'public_note' => self::blankToNull($asset->public_note),
+        ];
+    }
+
+    /** Whether two detail values are the same once empty text counts as no value. */
+    public static function sameDetail(mixed $a, mixed $b): bool
+    {
+        return self::blankToNull($a) === self::blankToNull($b);
+    }
+
+    private static function blankToNull(mixed $value): mixed
+    {
+        return is_string($value) && trim($value) === '' ? null : $value;
+    }
+
+    /**
+     * Change the given details. Only the keys in $data are written.
+     *
+     * Pass $expected (the values the editor loaded, for the same keys) to guard
+     * against lost updates: the row is locked and, if any of those fields was
+     * changed by someone else in the meantime, nothing is saved and an
+     * EditConflictException names the fields.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>|null  $expected
+     */
+    public function updateDetails(DigitalAsset $asset, User $user, array $data, ?array $expected = null): void
     {
         $this->authorize($user, Capability::Edit);
 
+        if ($expected === null) {
+            $this->applyDetails($asset, $user, $data);
+
+            return;
+        }
+
+        DB::transaction(function () use ($asset, $user, $data, $expected) {
+            DigitalAsset::whereKey($asset->getKey())->lockForUpdate()->firstOrFail();
+            $asset->refresh();
+
+            $current = self::details($asset);
+            $conflicts = [];
+            foreach (array_keys($data) as $field) {
+                if (array_key_exists($field, $expected) && ! self::sameDetail($current[$field] ?? null, $expected[$field])) {
+                    $conflicts[] = self::DETAIL_FIELDS[$field] ?? $field;
+                }
+            }
+
+            if ($conflicts !== []) {
+                throw new EditConflictException($conflicts);
+            }
+
+            $this->applyDetails($asset, $user, $data);
+        });
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function applyDetails(DigitalAsset $asset, User $user, array $data): void
+    {
         if (array_key_exists('requires_approval_override', $data)
             && $data['requires_approval_override'] !== $asset->requires_approval_override
             && ! $user->hasCapability(Capability::ManageSettings)
@@ -237,7 +329,7 @@ class AssetWorkflow
 
         $asset->fill([
             'title' => $data['title'] ?? $asset->title,
-            'description' => $data['description'] ?? $asset->description,
+            'description' => array_key_exists('description', $data) ? self::blankToNull($data['description']) : $asset->description,
             'access_level' => isset($data['access_level']) ? AccessLevel::from($data['access_level']) : $asset->access_level,
             'is_sensitive' => $data['is_sensitive'] ?? $asset->is_sensitive,
             'requires_approval_override' => array_key_exists('requires_approval_override', $data) ? $data['requires_approval_override'] : $asset->requires_approval_override,
@@ -247,19 +339,60 @@ class AssetWorkflow
             'updated_by' => $user->id,
         ]);
 
+        // On an approved or published resource, anything that puts content in
+        // front of the public, or changes what the catalogue and the viewer
+        // show, is a publishing decision. Taking content out of public view
+        // (restricting it, marking it sensitive) stays open to editors.
+        if ($this->isLive($asset) && $this->exposesChange($asset) && ! $user->hasCapability(Capability::Publish)) {
+            throw new AuthorizationException('This resource is published. Only staff who can publish may change what the catalogue and the public viewer show. Ask a reviewer to make this change.');
+        }
+
         $marcChanged = $asset->isDirty(['access_level', 'marc_relationship', 'link_text', 'public_note']);
-        $asset->save();
+        $newlySensitive = $asset->isDirty('is_sensitive') && $asset->is_sensitive;
 
-        // A published asset newly marked sensitive leaves public view until re-approved.
-        if ($asset->wasChanged('is_sensitive') && $asset->is_sensitive && $asset->isPublished()) {
-            $this->unpublish($asset, $user, 'Marked as sensitive');
+        $unpublished = DB::transaction(function () use ($asset, $user, $marcChanged, $newlySensitive) {
+            $asset->save();
 
-            return;
+            // A live resource newly marked sensitive leaves public view until re-approved.
+            if ($newlySensitive && $asset->state->equals(Published::class, PublicationPending::class, PublicationFailed::class)) {
+                $this->takeOffline($asset, $user);
+
+                return true;
+            }
+
+            if ($marcChanged && $asset->isPublished()) {
+                $this->enqueue($asset, PublicationOperation::ACTION_LINK, $user);
+            }
+
+            return false;
+        });
+
+        if ($unpublished) {
+            $this->log($asset, $user, 'unpublished', 'Unpublished', ['reason' => 'Marked as sensitive']);
+        }
+    }
+
+    /** Approved, being published, published, or waiting for a publication retry. */
+    private function isLive(DigitalAsset $asset): bool
+    {
+        return $asset->state->equals(Approved::class, PublicationPending::class, Published::class, PublicationFailed::class);
+    }
+
+    /** Whether the pending (unsaved) changes widen or alter what the public sees. */
+    private function exposesChange(DigitalAsset $asset): bool
+    {
+        foreach (['title', 'description', 'link_text', 'public_note'] as $field) {
+            // The form sends '' for an empty field that the database holds as null.
+            if ($asset->isDirty($field) && (string) $asset->getOriginal($field) !== (string) $asset->getAttribute($field)) {
+                return true;
+            }
         }
 
-        if ($marcChanged && $asset->isPublished()) {
-            $this->enqueue($asset, PublicationOperation::ACTION_LINK, $user);
+        if ($asset->isDirty('marc_relationship')) {
+            return true;
         }
+
+        return $asset->isDirty('access_level') && $asset->access_level === AccessLevel::Public;
     }
 
     /** Create the outbox entry for linking the asset in Koha. */

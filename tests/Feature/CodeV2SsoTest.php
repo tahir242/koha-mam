@@ -272,6 +272,37 @@ class CodeV2SsoTest extends TestCase
         $this->assertStringStartsWith('http://10.1.10.50:7002/cgi-bin/koha/plugins/run.pl?class=Koha%3A%3APlugin', $response->headers->get('Location'));
     }
 
+    public function test_session_reference_from_koha_is_kept_for_session_checks(): void
+    {
+        $this->pendingState = $this->start();
+        $this->fakeExchange(['session_ref' => str_repeat('f', 64)]);
+
+        $this->ssoCallback()->assertStatus(303);
+
+        $this->assertSame(str_repeat('f', 64), session('dam.koha_session_ref'));
+        $this->assertNotNull(session('dam.koha_checked_at'));
+    }
+
+    public function test_older_plugins_without_a_session_reference_still_sign_in(): void
+    {
+        $this->pendingState = $this->start();
+        $this->fakeExchange();
+
+        $this->ssoCallback()->assertStatus(303);
+
+        $this->assertAuthenticated();
+        $this->assertNull(session('dam.koha_session_ref'));
+    }
+
+    public function test_malformed_session_reference_is_rejected(): void
+    {
+        $this->pendingState = $this->start();
+        $this->fakeExchange(['session_ref' => 'not-hex']);
+
+        $this->ssoCallback()->assertStatus(503);
+        $this->assertGuest();
+    }
+
     public function test_koha_capabilities_cap_the_dam_role(): void
     {
         User::factory()->create(['koha_instance_id' => 'koha-test', 'koha_patron_id' => 1001, 'koha_userid' => 'cataloguer01', 'role' => 'administrator']);

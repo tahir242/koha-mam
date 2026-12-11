@@ -41,6 +41,16 @@ class StaffAccessTest extends TestCase
         }
     }
 
+    public function test_approvals_page_states_the_four_eyes_rule_as_configured(): void
+    {
+        $this->actingAsStaff('administrator');
+
+        $this->get('/staff/approvals')->assertSee('You cannot approve resources you submitted yourself.');
+
+        config(['dam.authorization.enforce_four_eyes' => false]);
+        $this->get('/staff/approvals')->assertSee('The four-eyes rule is off')->assertDontSee('You cannot approve resources you submitted yourself.');
+    }
+
     public function test_workspace_loads_koha_metadata(): void
     {
         FakeKoha::install()->withRecord(42);

@@ -2,6 +2,12 @@
     <x-page-header eyebrow="Koha integration" title="Publication outbox"
                    description="Each MARC 856 change is stored here before it is sent to Koha, retried with backoff when Koha is unavailable, and verified by reading the record back. Nothing is marked published until verification succeeds." />
 
+    @cannot('media.publish')
+        <x-notice class="mb-6" heading="Read-only">
+            Your role can follow Koha publishing here but cannot retry it. Ask a reviewer if an operation has failed.
+        </x-notice>
+    @endcannot
+
     <div class="mb-6 grid gap-4 sm:grid-cols-4">
         <x-stat-card label="Pending" :value="($counts['pending'] ?? 0) + ($counts['running'] ?? 0)" icon="clock" tone="sky" />
         <x-stat-card label="Succeeded" :value="$counts['succeeded'] ?? 0" icon="check-circle" tone="teal" />

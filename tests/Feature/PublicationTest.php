@@ -163,6 +163,21 @@ class PublicationTest extends TestCase
         $this->assertSame(PublicationStatus::Succeeded, $asset->publicationOperations()->first()->status);
     }
 
+    public function test_failure_reason_is_shown_at_the_top_of_the_asset_page(): void
+    {
+        $asset = $this->readyAsset(['biblio_id' => 77]);
+
+        app(AssetWorkflow::class)->publish($asset, $this->publisher);
+        $this->runOutbox();
+
+        $this->assertTrue($asset->fresh()->state->equals(PublicationFailed::class));
+        $this->actingAsStaff('reviewer');
+        $this->get(route('assets.show', $asset))
+            ->assertOk()
+            ->assertSeeInOrder(['Publication to Koha failed', 'Koha record #77 was not found.', 'Retry publication'])
+            ->assertDontSee('no longer exists');
+    }
+
     public function test_publishing_to_a_deleted_or_moved_item_fails_permanently(): void
     {
         $this->koha->withItem(456, 99);
@@ -251,6 +266,17 @@ class PublicationTest extends TestCase
 
         $this->assertSame(['Full text'], $this->managed856($asset)->all('3'));
         $this->assertSame(0, $this->koha->itemReads);
+    }
+
+    public function test_restricted_856_keeps_the_staff_only_note_beside_a_custom_note(): void
+    {
+        $asset = $this->readyAsset();
+        $asset->forceFill(['access_level' => 'restricted', 'public_note' => 'Scanned from the 1865 edition'])->save();
+
+        $field = (new Managed856)->build($asset->fresh());
+
+        $this->assertSame([config('dam.publishing.marc.restricted_note'), 'Scanned from the 1865 edition'], $field->all('z'));
+        $this->assertSame('1', $field->first('7'));
     }
 
     public function test_existing_marc_fields_and_unrelated_856_are_preserved(): void
