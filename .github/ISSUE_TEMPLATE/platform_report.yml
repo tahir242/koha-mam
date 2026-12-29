@@ -1,0 +1,108 @@
+name: Platform report
+description: Report the results of checking the MAM application on a platform.
+title: "[Platform]: "
+labels: ["platform-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for checking the MAM on your platform. Use a staging server, not production. Please remove patron data, credentials, tokens, signed media links and other secrets from anything you paste, and do not attach your .env file.
+
+        Tick each item that passed. Leave an item unticked if it failed or you did not test it, and explain in the notes.
+  - type: input
+    id: mam-version
+    attributes:
+      label: MAM version
+      description: "The 'version' value in config/dam.php, or the release you downloaded."
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: "The koha-media-manager version shown in Koha's plugin list."
+    validations:
+      required: true
+  - type: input
+    id: koha-version
+    attributes:
+      label: Koha version
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system, PHP and web server
+      description: "With versions, for example: Debian 13, PHP 8.4, Nginx 1.26."
+    validations:
+      required: true
+  - type: input
+    id: database
+    attributes:
+      label: Database
+      description: "Engine and version."
+    validations:
+      required: true
+  - type: dropdown
+    id: queue
+    attributes:
+      label: Queue
+      options:
+        - Redis with Horizon
+        - Redis with queue:work
+        - Database with queue:work
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: storage
+    attributes:
+      label: Storage backend
+      options:
+        - Local disk
+        - NAS or shared drive
+        - S3 or MinIO
+        - More than one
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: https-proxy
+    attributes:
+      label: HTTPS and reverse proxy
+      description: "How the MAM is served."
+      options:
+        - HTTPS behind a reverse proxy
+        - HTTPS without a reverse proxy
+        - HTTP behind a reverse proxy
+        - HTTP without a reverse proxy
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: tools
+    attributes:
+      label: Media tool versions
+      description: "ClamAV, LibreOffice, FFmpeg, ImageMagick and Poppler, plus calibre if you use it."
+  - type: checkboxes
+    id: staging-checklist
+    attributes:
+      label: Staging checklist
+      description: Tick each item that passed.
+      options:
+        - label: "Sign-in from a Koha record and from an item opens the MAM already signed in"
+        - label: "ClamAV: a clean upload passes and the EICAR test file is rejected"
+        - label: "Office files (LibreOffice) and PDFs convert and open in the viewer"
+        - label: "Images are processed and can be zoomed in the viewer"
+        - label: "Video and audio (FFmpeg) are processed and play in the viewer"
+        - label: "A large file uploads in parts and survives a dropped connection"
+        - label: "Record media is published to MARC 856, item media to 952$u, and both links work in the OPAC"
+        - label: "Unpublishing removes the link and changes nothing else in the Koha record"
+        - label: "The storage backend passes its check, and originals are not publicly reachable"
+        - label: "HTTPS works for the MAM and Koha, including behind a reverse proxy if you use one"
+        - label: "The queue worker and the scheduler keep running after a restart"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: "For any item you did not tick, say whether it failed or was not tested. Remove patron data and secrets from log output."

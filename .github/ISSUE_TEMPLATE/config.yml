@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Discussions
+    url: https://github.com/tahir242/koha-mam/discussions
+    about: Ask questions and discuss ideas.
+  - name: User guide
+    url: https://github.com/tahir242/koha-mam/blob/main/docs/USER_GUIDE.md
+    about: Installation, configuration, troubleshooting and frequently asked questions.
+  - name: Koha plugin issues
+    url: https://github.com/tahir242/koha-media-manager/issues
+    about: Report problems with the Attach Media button or the plugin's pages in Koha.
+  - name: Security policy
+    url: https://github.com/tahir242/koha-mam/blob/main/SECURITY.md
+    about: Report a security vulnerability privately instead of opening an issue.
