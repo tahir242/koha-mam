@@ -112,6 +112,11 @@ publishing to 856 and 952$u, the viewer and view counting. Validate ClamAV, Offi
 HTTPS on your staging server before production, and report issues on
 [GitHub](https://github.com/tahir242/koha-mam/issues).
 
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull request. To
+report a security vulnerability privately, see [SECURITY.md](SECURITY.md).
+
 ## License
 
 [MIT](LICENSE). © 2026 Tahir Ali Channa
