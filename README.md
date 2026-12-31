@@ -107,7 +107,7 @@ its change log — see the [Developer Guide](docs/DEVELOPER_GUIDE.md#15-continuo
 
 ## Status
 
-**Beta.** Runtime-tested with Koha 26.05 and the plugin: sign-in from records and items, uploads, processing,
+**Stable** since 1.2.0. Runtime-tested with Koha 26.05 and the plugin: sign-in from records and items, uploads, processing,
 publishing to 856 and 952$u, the viewer and view counting. Validate ClamAV, Office conversion, video, MinIO and
 HTTPS on your staging server before production, and report issues on
 [GitHub](https://github.com/tahir242/koha-mam/issues).
